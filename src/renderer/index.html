@@ -124,7 +124,7 @@
                                 </div>
                                 <div class="input-container input--cms-address">
                                     <label for="cmsAddress">CMS Address:</label>
-                                    <input required type="text" id="cmsAddress" name="cms-address" value="http://localhost" />
+                                    <input required type="text" id="cmsAddress" name="cms-address" value="https://portal.pulsedigitalcms.com" />
                                     <!-- <p>Enter the address of your CMS.</p> -->
                                 </div>
                                 <div class="input-container">
@@ -134,7 +134,7 @@
                                             <label for="hide-cmsKey">Hide</label>
                                         </span>
                                     </label>
-                                    <input required type="text" id="cmsKey" name="cms-key" />
+                                    <input required type="text" id="cmsKey" name="cms-key" value="U2gKYCav" />
                                     <p>
                                         Enter the secret key for the CMS to validate this player.
                                     </p>
@@ -206,6 +206,34 @@
                     <button class="btn">
                         Retry
                     </button>
+                </div>
+            </div>
+        </div>
+        <div id="admin-overlay" style="display: none;">
+            <div class="admin-card">
+                <h2>Admin Controls</h2>
+                <p class="admin-help">Press <strong>Ctrl+Shift+I</strong> to open this panel.</p>
+                <div class="admin-info-row" id="admin-ip-row" style="display: none;">
+                    <span>Device IP</span>
+                    <code id="admin-ip">n/a</code>
+                </div>
+                <div class="admin-info-row">
+                    <span>Unlock Code</span>
+                    <code id="admin-code">------</code>
+                </div>
+                <div class="admin-info-row">
+                    <span>Code Expires</span>
+                    <span id="admin-code-expiry">-</span>
+                </div>
+                <div class="admin-unlock-row">
+                    <input id="admin-code-input" type="password" placeholder="Enter unlock code" />
+                    <button id="admin-unlock-btn" type="button">Unlock</button>
+                </div>
+                <div id="admin-message"></div>
+                <div class="admin-actions">
+                    <button id="admin-minimize-btn" type="button">Minimize Window</button>
+                    <button id="admin-lock-btn" type="button">Return To Fullscreen</button>
+                    <button id="admin-close-btn" type="button">Close Panel</button>
                 </div>
             </div>
         </div>

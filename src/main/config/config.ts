@@ -19,13 +19,30 @@
  * along with Xibo.  If not, see <http://www.gnu.org/licenses/>.
  */
 const fs = require('fs/promises');
-import { join } from 'path';
+import { dirname, join } from 'path';
 import { machineId } from 'node-machine-id';
 import { RegisterDisplay } from '../xmds/response/registerDisplay';
 import { State } from '../common/state';
 import { randomUUID } from 'crypto';
 
 export class Config {
+  static resolveProfileName(argv: string[] = process.argv): string | null {
+    const byEquals = argv.find((arg) => arg.startsWith('--profile='));
+    const nextArgIndex = argv.findIndex((arg) => arg === '--profile');
+
+    let profileCandidate = '';
+    if (byEquals) {
+      profileCandidate = byEquals.slice('--profile='.length);
+    } else if (nextArgIndex >= 0 && argv[nextArgIndex + 1]) {
+      profileCandidate = argv[nextArgIndex + 1];
+    } else if (process.env.XIBO_PROFILE) {
+      profileCandidate = process.env.XIBO_PROFILE;
+    }
+
+    const sanitized = (profileCandidate || '').trim().replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64);
+    return sanitized.length > 0 ? sanitized : null;
+  }
+
   // Environment
   readonly platform: string;
   readonly appType: string = 'electron';
@@ -38,6 +55,7 @@ export class Config {
   readonly savePath: string;
   readonly cmsSavePath: string;
   readonly dbPath: string;
+  readonly profileName: string | null;
 
   // State
   state: State;
@@ -55,11 +73,18 @@ export class Config {
   settings: any;
 
   constructor(app: Electron.App, platform: string, state: State) {
-    const savePath = app.getPath('userData');
+    const userDataPath = app.getPath('userData');
+    this.profileName = Config.resolveProfileName();
+    const savePath = this.profileName
+      ? join(userDataPath, 'profiles', this.profileName)
+      : userDataPath;
+
     this.savePath = join(savePath, 'config.json');
     this.cmsSavePath = join(savePath, 'cms_config.json');
     this.platform = platform;
-    this.library = join(app.getPath('documents'), 'xibo_library');
+    this.library = this.profileName
+      ? join(app.getPath('documents'), 'xibo_library', this.profileName)
+      : join(app.getPath('documents'), 'xibo_library');
     this.dbPath = join(savePath, 'playerDb.db');
     this.settings = {};
     this.state = state;
@@ -67,6 +92,9 @@ export class Config {
   };
 
   async load() {
+    await fs.mkdir(dirname(this.savePath), { recursive: true });
+    await fs.mkdir(this.library, { recursive: true });
+
     console.log(`Loading ${this.savePath}`);
 
     try {
@@ -100,6 +128,7 @@ export class Config {
 
   async save() {
     console.log(`Saving ${this.savePath}`);
+    await fs.mkdir(dirname(this.savePath), { recursive: true });
     await fs.writeFile(
       this.savePath,
       JSON.stringify({
@@ -113,6 +142,7 @@ export class Config {
 
   async saveCms() {
     console.log(`Saving ${this.cmsSavePath}`);
+    await fs.mkdir(dirname(this.cmsSavePath), { recursive: true });
     await fs.writeFile(
       this.cmsSavePath,
       JSON.stringify({
@@ -179,6 +209,7 @@ export class Config {
       dbPath: this.dbPath,
       hardwareKey: this.hardwareKey,
       xmrChannel: this.xmrChannel,
+      profileName: this.profileName,
       cmsUrl: this.cmsUrl,
       cmsKey: this.cmsKey,
       library: this.library,

@@ -22,12 +22,14 @@ if (require('electron-squirrel-startup')) app.quit();
 
 const fs = require('fs/promises');
 import { installExtension, JQUERY_DEBUGGER } from 'electron-devtools-installer';
-import { app, shell, WebContentsView, BrowserWindow, ipcMain, session } from 'electron';
+import { app, shell, WebContentsView, BrowserWindow, ipcMain, session, globalShortcut } from 'electron';
 import { join } from 'path';
 import { optimizer, is, electronApp } from '@electron-toolkit/utils';
 import { Xmr } from '@xibosignage/xibo-communication-framework';
 import axios from 'axios';
 import 'dotenv/config';
+import { networkInterfaces } from 'os';
+import { randomInt } from 'crypto';
 
 import icon from '../../resources/icon.png?asset';
 import { spawn } from 'child_process';
@@ -100,6 +102,51 @@ let xmds: Xmds;
 let xmr: Xmr;
 let schedule: Schedule;
 let manager: ScheduleManager;
+let isAdminMode = false;
+let adminUnlockCode = '';
+let adminUnlockCodeExpiresAt = 0;
+
+const ADMIN_CODE_TTL_MS = 5 * 60 * 1000;
+const ADMIN_CODE_LENGTH = 6;
+
+const getIpAddresses = () => {
+  const nets = networkInterfaces();
+  const ips: string[] = [];
+
+  Object.values(nets).forEach((entries) => {
+    (entries || []).forEach((entry) => {
+      if (!entry.internal && entry.family === 'IPv4') {
+        ips.push(entry.address);
+      }
+    });
+  });
+
+  return Array.from(new Set(ips));
+};
+
+const generateUnlockCode = () => {
+  let code = '';
+  for (let i = 0; i < ADMIN_CODE_LENGTH; i++) {
+    code += randomInt(0, 10).toString();
+  }
+  return code;
+};
+
+const getOrRefreshUnlockCode = () => {
+  const now = Date.now();
+  if (!adminUnlockCode || now >= adminUnlockCodeExpiresAt) {
+    adminUnlockCode = generateUnlockCode();
+    adminUnlockCodeExpiresAt = now + ADMIN_CODE_TTL_MS;
+  }
+  return adminUnlockCode;
+};
+
+const getAdminInfo = () => ({
+  ipAddresses: getIpAddresses(),
+  unlockCode: getOrRefreshUnlockCode(),
+  unlockCodeExpiresAt: adminUnlockCodeExpiresAt,
+  isAdminMode,
+});
 
 const loadConfig = async () => {
   await config.load();
@@ -168,6 +215,80 @@ const configureIpc = (win) => {
       win.webContents.send('stats-bc-message', payload);
     });
   });
+
+  ipcMain.handle('admin-get-info', async () => {
+    return getAdminInfo();
+  });
+
+  ipcMain.handle('admin-unlock', async (_event, code: string) => {
+    if ((code || '').trim() !== getOrRefreshUnlockCode()) {
+      return {
+        success: false,
+        message: 'Invalid code.',
+        info: getAdminInfo(),
+      };
+    }
+
+    isAdminMode = true;
+    setWindowMode(win, 'admin');
+
+    return {
+      success: true,
+      message: 'Admin mode enabled.',
+      info: getAdminInfo(),
+    };
+  });
+
+  ipcMain.handle('admin-lock', async () => {
+    isAdminMode = false;
+    setWindowMode(win, 'player');
+
+    return {
+      success: true,
+      message: 'Returned to fullscreen player mode.',
+      info: getAdminInfo(),
+    };
+  });
+
+  ipcMain.handle('admin-minimize', async () => {
+    if (!isAdminMode) {
+      return {
+        success: false,
+        message: 'Unlock admin mode first.',
+        info: getAdminInfo(),
+      };
+    }
+
+    win.minimize();
+    return {
+      success: true,
+      message: 'Player window minimized.',
+      info: getAdminInfo(),
+    };
+  });
+};
+
+const setWindowMode = (win: BrowserWindow, mode: 'player' | 'admin') => {
+  if (mode === 'player') {
+    win.setAlwaysOnTop(true, 'screen-saver');
+    win.setKiosk(true);
+    win.setFullScreen(true);
+    win.setResizable(false);
+    win.setMinimizable(false);
+    win.setMovable(false);
+    win.show();
+    win.focus();
+    return;
+  }
+
+  win.setAlwaysOnTop(false);
+  win.setKiosk(false);
+  win.setFullScreen(false);
+  win.setResizable(true);
+  win.setMinimizable(true);
+  win.setMovable(true);
+  win.show();
+  win.focus();
 };
 
 const configureExpress = () => {
@@ -242,8 +363,10 @@ const createWindow = () => {
   });
 
   mainWindow.on('ready-to-show', () => {
-    mainWindow.show()
-  })
+    mainWindow.show();
+    isAdminMode = false;
+    setWindowMode(mainWindow, 'player');
+  });
 
   mainWindow.webContents.setWindowOpenHandler((details) => {
     shell.openExternal(details.url);
@@ -557,6 +680,13 @@ const init = async (win: BrowserWindow) => {
   configureExpress();
 
   appConfig = await loadConfig();
+  console.info('[MAIN] Profile context', {
+    profileName: appConfig.profileName ?? 'default',
+    savePath: appConfig.savePath,
+    cmsSavePath: appConfig.cmsSavePath,
+    dbPath: appConfig.dbPath,
+    library: appConfig.library,
+  });
 
   // // eslint-disable-next-line max-len
   // console.log(`Version: ${appConfig.version}, hardwareKey: ${appConfig.hardwareKey}`);
@@ -607,6 +737,29 @@ app.whenReady().then(() => {
 
   createWindow();
 
+  globalShortcut.register('CommandOrControl+Shift+I', () => {
+    mainWindow?.webContents.send('toggle-admin-overlay');
+  });
+
+  globalShortcut.register('Alt+F3', () => {
+    mainWindow?.webContents.send('toggle-admin-ip');
+  });
+
+  globalShortcut.register('CommandOrControl+Shift+L', () => {
+    if (!mainWindow) {
+      return;
+    }
+    isAdminMode = false;
+    setWindowMode(mainWindow, 'player');
+  });
+
+  globalShortcut.register('CommandOrControl+Shift+M', () => {
+    if (!mainWindow || !isAdminMode) {
+      return;
+    }
+    mainWindow.minimize();
+  });
+
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) {
       createWindow();
@@ -615,6 +768,7 @@ app.whenReady().then(() => {
 });
 
 app.on('window-all-closed', () => {
+  globalShortcut.unregisterAll();
   if (process.platform !== 'darwin') {
     app.quit();
   }

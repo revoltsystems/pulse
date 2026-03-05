@@ -118,7 +118,7 @@ There are two configuration files created used for Player and CMS.
 
 For the player it will be in,
 
-**Windows** - `%APPDATA%/config.json` and `%APPDATA%/cms_config.json`
+**Windows** - `%APPDATA%/xibo-player/config.json` and `%APPDATA%/xibo-player/cms_config.json`
 
 **Linux** - `$HOME/.config/xibo-player/config.json` and `$HOME/.config/xibo-player/cms_config.json`
 
@@ -132,3 +132,17 @@ These configuration files are auto-generated on the first run. You can then edit
     "cmsKey": ""
 }
 ```
+
+### Multi-instance Profiles
+You can run multiple player instances on the same machine using profile isolation:
+
+```shell
+xibo-player.exe --profile=ScreenA
+xibo-player.exe --profile=ScreenB
+```
+
+Each profile gets isolated data paths:
+- `%APPDATA%/xibo-player/profiles/<profile>/config.json`
+- `%APPDATA%/xibo-player/profiles/<profile>/cms_config.json`
+- `%APPDATA%/xibo-player/profiles/<profile>/playerDb.db`
+- `%USERPROFILE%/Documents/xibo_library/<profile>`

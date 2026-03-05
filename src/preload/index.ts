@@ -21,7 +21,7 @@
 // @ts-ignore
 import { contextBridge, ipcRenderer } from 'electron/renderer';
 import { createExtendedConsole, serializeArgs } from '../shared/console/ExtendedConsole';
-import { ApiHandler, ConfigData, PlayerAPI } from '../shared/types';
+import { AdminResponse, ApiHandler, ConfigData, PlayerAPI } from '../shared/types';
 
 // Create renderer console that forwards logs to main via IPC
 const extendedConsole = createExtendedConsole({
@@ -63,6 +63,8 @@ const playerApi: PlayerAPI = {
   onUpdateLoop: (callback) => ipcRenderer.on('update-loop', (_event, value) => callback(value)),
   onUpdateUniqueLayouts: (callback) => ipcRenderer.on('update-unique-layouts', (_event, value) => callback(value)),
   onShowStatusWindow: (callback) => ipcRenderer.on('showStatusWindow', (_event, timeout) => callback(timeout)),
+  onToggleAdminOverlay: (callback) => ipcRenderer.on('toggle-admin-overlay', () => callback()),
+  onToggleAdminIp: (callback) => ipcRenderer.on('toggle-admin-ip', () => callback()),
 
   // Render to main
   openChildWindow: (url) => ipcRenderer.send('open-child-window', url),
@@ -82,6 +84,18 @@ const playerApi: PlayerAPI = {
       callbackName,
       args,
     });
+  },
+  getAdminInfo: async () => {
+    return await ipcRenderer.invoke('admin-get-info');
+  },
+  adminUnlock: async (code: string): Promise<AdminResponse> => {
+    return await ipcRenderer.invoke('admin-unlock', code);
+  },
+  adminLock: async (): Promise<AdminResponse> => {
+    return await ipcRenderer.invoke('admin-lock');
+  },
+  adminMinimize: async (): Promise<AdminResponse> => {
+    return await ipcRenderer.invoke('admin-minimize');
   },
 };
 

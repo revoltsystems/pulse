@@ -28,6 +28,7 @@ export interface ConfigData {
   savePath: string;
   cmsSavePath: string;
   dbPath: string;
+  profileName?: string | null;
   hardwareKey?: string;
   xmrChannel?: string;
   cmsUrl?: string;
@@ -43,6 +44,19 @@ export type MainCallbackType = {
   context: 'main' | 'renderer';
 }
 
+export interface AdminInfo {
+  ipAddresses: string[];
+  unlockCode: string;
+  unlockCodeExpiresAt: number;
+  isAdminMode: boolean;
+}
+
+export interface AdminResponse {
+  success: boolean;
+  message?: string;
+  info?: AdminInfo;
+}
+
 export interface ApiHandler {
   loadConfig: () => Promise<ConfigData>;
   xmdsTryRegister: (config: ConfigData) => Promise<void>;
@@ -56,6 +70,8 @@ export interface PlayerAPI {
   onUpdateLoop: (callback: (layouts: InputLayoutType[]) => void) => void;
   onUpdateUniqueLayouts: (callback: (layouts: InputLayoutType[]) => void) => void;
   onShowStatusWindow: (callback: (timeout: number) => void) => void;
+  onToggleAdminOverlay: (callback: () => void) => void;
+  onToggleAdminIp: (callback: () => void) => void;
 
   // Render to main
   openChildWindow: (url: string) => void;
@@ -68,4 +84,10 @@ export interface PlayerAPI {
   // Callbacks
   requestCallback: () => Promise<{ callbackName: string }>;
   invokeCallback: (callbackName: string, ...args: any[]) => Promise<any>;
+
+  // Admin controls
+  getAdminInfo: () => Promise<AdminInfo>;
+  adminUnlock: (code: string) => Promise<AdminResponse>;
+  adminLock: () => Promise<AdminResponse>;
+  adminMinimize: () => Promise<AdminResponse>;
 }

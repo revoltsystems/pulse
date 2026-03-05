@@ -63,6 +63,130 @@ const runConfigHandler = async (config: ConfigData) => {
   await configHandler.run();
 };
 
+const getAdminElements = () => {
+  return {
+    overlay: document.getElementById('admin-overlay'),
+    ipRow: document.getElementById('admin-ip-row'),
+    ip: document.getElementById('admin-ip'),
+    code: document.getElementById('admin-code'),
+    expires: document.getElementById('admin-code-expiry'),
+    input: document.getElementById('admin-code-input') as HTMLInputElement | null,
+    message: document.getElementById('admin-message'),
+    unlockButton: document.getElementById('admin-unlock-btn') as HTMLButtonElement | null,
+    minimizeButton: document.getElementById('admin-minimize-btn') as HTMLButtonElement | null,
+    lockButton: document.getElementById('admin-lock-btn') as HTMLButtonElement | null,
+    closeButton: document.getElementById('admin-close-btn') as HTMLButtonElement | null,
+  };
+};
+let isAdminIpVisible = false;
+
+const setAdminMessage = (message: string) => {
+  const el = getAdminElements().message;
+  if (el) {
+    el.textContent = message;
+  }
+};
+
+const setOverlayVisible = (visible: boolean) => {
+  const { overlay } = getAdminElements();
+  if (overlay) {
+    overlay.style.display = visible ? 'flex' : 'none';
+  }
+};
+
+const refreshAdminInfo = async () => {
+  const { ip, ipRow, code, expires, message } = getAdminElements();
+  const info = await window.playerAPI.getAdminInfo();
+
+  if (ip && isAdminIpVisible) {
+    ip.textContent = info.ipAddresses.length > 0 ? info.ipAddresses.join(', ') : 'No IPv4 found';
+  } else if (ip) {
+    ip.textContent = 'Hidden (Alt+F3)';
+  }
+
+  if (ipRow) {
+    ipRow.style.display = isAdminIpVisible ? 'flex' : 'none';
+  }
+
+  if (code) {
+    code.textContent = info.unlockCode;
+  }
+
+  if (expires) {
+    expires.textContent = new Date(info.unlockCodeExpiresAt).toLocaleTimeString();
+  }
+
+  if (message) {
+    message.textContent = info.isAdminMode
+      ? 'Admin mode is enabled. Fullscreen will stay off until you lock it.'
+      : 'Enter code to unlock admin mode.';
+  }
+};
+
+const initAdminOverlay = () => {
+  const { input, unlockButton, minimizeButton, lockButton, closeButton, overlay } = getAdminElements();
+
+  if (!overlay || !input || !unlockButton || !minimizeButton || !lockButton || !closeButton) {
+    return;
+  }
+
+  window.playerAPI.onToggleAdminOverlay(async () => {
+    const isVisible = overlay.style.display === 'flex';
+    if (!isVisible) {
+      await refreshAdminInfo();
+      input.value = '';
+      setOverlayVisible(true);
+      input.focus();
+      return;
+    }
+    setOverlayVisible(false);
+  });
+
+  window.playerAPI.onToggleAdminIp(async () => {
+    isAdminIpVisible = !isAdminIpVisible;
+    await refreshAdminInfo();
+  });
+
+  unlockButton.addEventListener('click', async () => {
+    const code = input.value.trim();
+    if (!code) {
+      setAdminMessage('Enter unlock code.');
+      return;
+    }
+
+    const response = await window.playerAPI.adminUnlock(code);
+    if (!response.success) {
+      setAdminMessage(response.message || 'Unlock failed.');
+      await refreshAdminInfo();
+      return;
+    }
+
+    setAdminMessage(response.message || 'Admin mode enabled.');
+    await refreshAdminInfo();
+  });
+
+  minimizeButton.addEventListener('click', async () => {
+    const response = await window.playerAPI.adminMinimize();
+    setAdminMessage(response.message || 'Window minimized.');
+  });
+
+  lockButton.addEventListener('click', async () => {
+    const response = await window.playerAPI.adminLock();
+    setAdminMessage(response.message || 'Returned to fullscreen mode.');
+    await refreshAdminInfo();
+  });
+
+  closeButton.addEventListener('click', () => {
+    setOverlayVisible(false);
+  });
+
+  window.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && overlay.style.display === 'flex') {
+      setOverlayVisible(false);
+    }
+  });
+};
+
 export const startApp = async () => {
   const config = await window.apiHandler.getConfig();
 
@@ -137,6 +261,8 @@ window.playerAPI.onShowStatusWindow((timeout) => {
 });
 
 const init = async () => {
+  initAdminOverlay();
+
   const config = await window.apiHandler.loadConfig();
   console.debug('[RENDERER] init > config', config);
   window.config = config;
